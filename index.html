@@ -54,6 +54,8 @@ body.intune .zone{opacity:1}
 body.intune .needle line{stroke:var(--ok)}
 body.intune .note,body.intune .hint{color:var(--ok)}
 body.idle .needle line{stroke:var(--mute)}
+.needle,.note,.hint,.meta{transition:opacity .3s}
+body.hold .needle,body.hold .note,body.hold .hint,body.hold .meta{opacity:.55}
 body.idle .note{opacity:.35}
 body.idle .hint{color:var(--ink)}
 .foot{width:100%;max-width:560px;margin:0 auto;padding:0 16px 14px}
@@ -210,7 +212,7 @@ function makeFFT(n){
 }
 function makeDetector(W){
   const n = 2*W, fft = makeFFT(n), re = new Float64Array(n), im = new Float64Array(n), xs = new Float64Array(W), ns = new Float64Array(W);
-  return (x, sr, fmin, fmax, gate = 0.006, clarity = 0.8) => {
+  return (x, sr, fmin, fmax, gate = 0.0008, clarity = 0.5) => {
     let mean = 0; for (let i = 0; i < W; i++) mean += x[i]; mean /= W;
     let e = 0;
     for (let i = 0; i < W; i++){ const v = x[i] - mean; xs[i] = v; re[i] = v; im[i] = 0; e += v*v; }
@@ -236,7 +238,7 @@ function makeDetector(W){
     const k = keys.find(k => ns[k] >= 0.9*mx);
     const a = ns[k-1], b = ns[k], c = ns[k+1], d = a - 2*b + c;
     const sh = d ? 0.5*(a - c)/d : 0;
-    return sr / (k + sh);
+    return {f: sr / (k + sh), c: b};
   };
 }
 /*END*/
@@ -273,7 +275,11 @@ const needle = $('needle');
 /* ---------- State ---------- */
 let tuning, midis = [], range = {min:27, max:1600}, detect, W = 0;
 let locked = -1, cur = -1, curMidi = -1, done = [];
-let hist = [], pend = [], lastHeard = -1e9, rawC = 0, shownC = 0, needleDeg = 0;
+let hist = [], pend = [], lastHeard = -1e9, rawC = 0, shownC = 0, needleDeg = 0, lastDraw = 0;
+const GATE = 0.0008;   // minimum level (RMS), about -62 dBFS
+const CLEAR = 0.8;     // clarity needed to start a new note
+const SUSTAIN = 0.5;   // lower clarity accepted while a ringing note fades
+const HOLD = 4000;     // ms the last reading stays on screen after the sound stops
 let inSince = 0, outSince = 0, lastText = 0;
 
 const summary = t => t.s.length ? t.s.map(n => plain(nameOf(midiOf(n)))).join(' ') : t.d;
@@ -359,11 +365,19 @@ $('a4p').addEventListener('click', () => setA4(a4 + 1));
 el.a4v.addEventListener('click', () => setA4(440));
 
 /* ---------- Audio ---------- */
-let ctx, an, src, stream, full, raf = 0, wake = null;
+let ctx, an, src, stream, full, raf = 0, wake = null, starting = null;
 const keepAwake = async () => { try { if ('wakeLock' in navigator && !document.hidden) wake = await navigator.wakeLock.request('screen'); } catch(e){} };
 const live = () => stream && stream.getAudioTracks().some(t => t.readyState === 'live');
 
-async function start(){
+function stopMic(){
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if (src){ src.disconnect(); src = null; }
+  if (ctx && ctx.state === 'running') ctx.suspend();
+  if (wake){ wake.release().catch(() => {}); wake = null; }
+  hist = []; pend = []; lastHeard = -1e9;
+}
+function start(){ return starting || (starting = startMic().finally(() => { starting = null; })); }
+async function startMic(){
   el.err.textContent = '';
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     el.err.textContent = 'The microphone is only available when the app is opened via https://.'; return;
@@ -372,14 +386,21 @@ async function start(){
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     ctx.resume();
     if (!live()){
-      stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+      const s = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+      if (document.hidden){ s.getTracks().forEach(t => t.stop()); return; }
+      stream = s;
+      if (!an){
+        an = ctx.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0;
+        const mute = ctx.createGain(); mute.gain.value = 0;
+        an.connect(mute); mute.connect(ctx.destination);   // keeps Safari pulling audio through the analyser
+        full = new Float32Array(an.fftSize);
+      }
       if (src) src.disconnect();
       src = ctx.createMediaStreamSource(stream);
-      an = ctx.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0;
       src.connect(an);
-      full = new Float32Array(an.fftSize);
     }
     await ctx.resume();
+    if (ctx.state !== 'running'){ el.ov.hidden = false; return; }
     el.ov.hidden = true;
     keepAwake();
     if (!raf) raf = requestAnimationFrame(loop);
@@ -391,29 +412,36 @@ async function start(){
 }
 el.goBtn.addEventListener('click', start);
 
+// Release the microphone whenever the app is not in front; pick it up again on return.
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden){ stopMic(); return; }
   if (!ctx) return;
-  if (document.hidden){ ctx.suspend(); return; }
-  if (!live()){ el.goBtn.textContent = 'Continue tuning'; el.ov.hidden = false; return; }
-  ctx.resume().then(() => { if (ctx.state !== 'running'){ el.goBtn.textContent = 'Continue tuning'; el.ov.hidden = false; } });
-  keepAwake();
+  el.goBtn.textContent = 'Continue tuning';
+  start();
 });
+window.addEventListener('pagehide', stopMic);
+document.addEventListener('freeze', stopMic);
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
 function loop(now){
   raf = requestAnimationFrame(loop);
-  if (!an || ctx.state !== 'running') return;
+  if (!an || !stream || ctx.state !== 'running'){ lastDraw = 0; return; }
   an.getFloatTimeDomainData(full);
   const x = W === full.length ? full : full.subarray(full.length - W);
-  const f = detect(x, ctx.sampleRate, range.min, range.max);
+  const r = detect(x, ctx.sampleRate, range.min, range.max, GATE, SUSTAIN);
+  let f = null;
+  if (r){
+    const tracking = hist.length && now - lastHeard < 400;
+    if (r.c >= CLEAR || (tracking && Math.abs(cents(r.f, median(hist))) < 50)) f = r.f;
+  }
   if (f){
     if (hist.length && Math.abs(cents(f, median(hist))) > 70){
       pend.push(f);
       if (pend.length >= 3){ hist = pend; pend = []; }
-    } else { pend = []; hist.push(f); if (hist.length > 7) hist.shift(); }
+    } else { pend = []; hist.push(f); if (hist.length > 5) hist.shift(); }
     lastHeard = now;
-  } else if (now - lastHeard > 300){ hist = []; pend = []; }
+  } else if (now - lastHeard > 600){ hist = []; pend = []; }
   if (f && hist.length >= 3) measure(median(hist), now);
   draw(now);
 }
@@ -444,15 +472,16 @@ function measure(fm, now){
 }
 
 function draw(now){
-  const active = now - lastHeard < 1200 && curMidi >= 0;
+  const dt = lastDraw ? Math.min(100, now - lastDraw) : 16; lastDraw = now;
+  const since = now - lastHeard, heard = since < 250, active = since < HOLD && curMidi >= 0;
   const target = active ? Math.max(-50, Math.min(50, shownC)) / 50 * SPAN : 0;
-  needleDeg += (target - needleDeg) * 0.22;
+  needleDeg += (target - needleDeg) * (1 - Math.exp(-dt / 80));
   needle.setAttribute('transform', `rotate(${needleDeg.toFixed(2)} ${CX} ${CY})`);
   if (now - lastText < 90) return;
   lastText = now;
   if (!active){ if (!document.body.classList.contains('idle')) setIdleText(); return; }
   const r = Math.round(shownC), ok = Math.abs(shownC) <= 4;
-  document.body.className = ok ? 'intune' : 'out';
+  document.body.className = (ok ? 'intune' : 'out') + (heard ? '' : ' hold');
   el.hint.textContent = ok ? 'In tune' : shownC < 0 ? 'Too low · tune up' : 'Too high · tune down';
   const hz = (+el.meta.dataset.hz).toFixed(1);
   el.meta.textContent = `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)} cents · ${hz} Hz`;
