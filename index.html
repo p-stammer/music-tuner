@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stimmgerät">
+<meta name="theme-color" content="#0e1210">
+<meta name="description" content="Stimmgerät für Gitarre, Ukulele, Bass und mehr">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Stimmgerät</title>
+<style>
+/*
+VOICE   ruhig, sachlich, wie ein gutes Clip-Stimmgerät auf der Bühne
+IDEA    das analoge Zeigerinstrument eines Stimmgeräts
+PICTURE großer Zeiger mit grüner Mitte, darunter der Ton
+COLOUR  Bühnen-Dunkel, Signalgrün = gestimmt, Koralle = daneben
+TYPE    SF Pro Rounded (System), große Ziffern, tabellarisch
+LAYOUT  oben Instrument, Mitte Anzeige, unten Saiten in Daumenreichweite
+*/
+:root{color-scheme:dark;--bg:#0e1210;--panel:#171d1a;--sel:#222a26;--ink:#eef2ee;--mute:#8b958f;--line:#2c3530;--ok:#36d47d;--off:#ff7b5a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.top{padding:12px 16px 0;width:100%;max-width:560px;margin:0 auto}
+.inst{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 16px;border-radius:16px;background:var(--panel);min-height:62px}
+.inst .t{flex:1}
+.instName{display:block;font-size:20px;font-weight:700;line-height:1.2}
+.instSub{display:block;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inst svg{flex:none;width:22px;height:22px;stroke:var(--mute);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8px 16px;width:100%;max-width:560px;margin:0 auto}
+.gauge{width:100%;max-width:420px}
+.gauge svg{width:100%;height:auto;display:block;overflow:visible}
+.tick{stroke:var(--line);stroke-width:2.5;stroke-linecap:round}
+.tick.maj{stroke:var(--mute);stroke-width:3.5}
+.zone{stroke:var(--ok);stroke-width:9;fill:none;stroke-linecap:round;opacity:.28;transition:opacity .2s}
+.fl{fill:var(--mute);font-size:24px;text-anchor:middle;dominant-baseline:middle}
+.needle line{stroke:var(--off);stroke-width:5;stroke-linecap:round;transition:stroke .2s}
+.pivot{fill:var(--ink)}.pivot2{fill:var(--bg)}
+.readout{text-align:center;margin-top:4px}
+.note{font-size:clamp(84px,27vw,124px);font-weight:700;line-height:1;letter-spacing:-.02em;transition:color .2s,opacity .3s;white-space:nowrap}
+.note .acc{font-size:.5em;vertical-align:.75em}
+.note sub{font-size:.28em;font-weight:600;color:var(--mute);vertical-align:baseline;margin-left:.04em}
+.hint{font-size:19px;font-weight:600;min-height:1.4em;margin-top:8px;transition:color .2s}
+.meta{font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;min-height:1.4em}
+body.out .hint{color:var(--off)}
+body.intune .zone{opacity:1}
+body.intune .needle line{stroke:var(--ok)}
+body.intune .note,body.intune .hint{color:var(--ok)}
+body.idle .needle line{stroke:var(--mute)}
+body.idle .note{opacity:.35}
+body.idle .hint{color:var(--ink)}
+.foot{width:100%;max-width:560px;margin:0 auto;padding:0 16px 14px}
+.strings{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:8px}
+.str{position:relative;height:64px;border-radius:14px;background:var(--panel);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px;border:2px solid transparent;transition:border-color .15s,background .15s,color .15s}
+.str .so{font-size:12px;font-weight:600;color:var(--mute);align-self:flex-end;margin:0 0 15px 1px}
+.str .acc{font-size:.7em;vertical-align:.35em}
+.str .dot{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--ok);transform:scale(0);transition:transform .2s}
+.str.ok .dot{transform:scale(1)}
+.str.on{border-color:var(--ink)}
+.str.lock{background:var(--ink);color:var(--bg)}
+.str.lock .so{color:inherit;opacity:.65}
+.mode{font-size:14px;color:var(--mute);text-align:center;min-height:2.9em;margin:10px 0 0;text-wrap:balance}
+.mode.all{color:var(--ok);font-weight:600}
+.sheet{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:flex-end}
+.sheet[hidden]{display:none}
+.backdrop{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.panel{position:relative;background:var(--panel);border-radius:22px 22px 0 0;max-height:88vh;max-height:88dvh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);animation:up .25s ease-out;width:100%;max-width:560px;margin:0 auto}
+.sheetHead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px 20px}
+.sheetHead h2{font-size:20px;margin:0}
+.doneBtn{color:var(--ok);font-weight:700;min-height:44px;padding:0 6px}
+.list{overflow-y:auto;padding:0 10px 10px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.list h3{font-size:13px;color:var(--mute);font-weight:600;margin:16px 10px 4px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;min-height:54px}
+.opt.sel{background:var(--sel)}
+.opt b{display:block;font-weight:600;font-size:16px}
+.opt small{display:block;color:var(--mute);font-size:14px}
+.opt svg{margin-left:auto;flex:none;width:22px;height:22px;stroke:var(--ok);fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.opt.sel svg{opacity:1}
+.a4{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px 16px;border-top:1px solid var(--line)}
+.a4 small{display:block;color:var(--mute);font-size:13px}
+.step{display:flex;align-items:center;background:var(--bg);border-radius:12px;flex:none}
+.step button{min-width:48px;height:44px;font-size:22px;font-weight:600}
+.step #a4v{font-size:16px;min-width:86px;font-variant-numeric:tabular-nums}
+.ov{position:fixed;inset:0;z-index:20;background:rgba(14,18,16,.9);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px}
+.ov[hidden]{display:none}
+.ov h1{font-size:34px;line-height:1.1;margin:0 0 10px}
+.ov p{color:var(--mute);max-width:30ch;margin:0 0 28px}
+.go{background:var(--ok);color:#06140c;font-weight:700;font-size:18px;padding:0 30px;border-radius:999px;min-height:56px}
+.ov .err{color:var(--off);margin:22px 0 0;max-width:32ch}
+.ov .err:empty{display:none}
+@keyframes up{from{transform:translateY(100%)}}
+@media (max-height:640px){.note{font-size:84px}.gauge{max-width:330px}.str{height:56px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="idle">
+<header class="top">
+  <button class="inst" id="instBtn" aria-haspopup="dialog">
+    <span class="t"><span class="instName" id="instName">Gitarre</span><span class="instSub" id="instSub"></span></span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+  </button>
+</header>
+
+<main>
+  <div class="gauge"><svg id="gauge" viewBox="0 0 320 196" aria-hidden="true"></svg></div>
+  <div class="readout">
+    <div class="note" id="note">–</div>
+    <div class="hint" id="hint">Spiel eine Saite an</div>
+    <div class="meta" id="meta"></div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="strings" id="strings"></div>
+  <p class="mode" id="mode"></p>
+</footer>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="backdrop" id="backdrop"></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheetHead"><h2 id="sheetTitle">Instrument &amp; Stimmung</h2><button class="doneBtn" id="doneBtn">Fertig</button></div>
+    <div class="list" id="list"></div>
+    <div class="a4">
+      <span>Kammerton A4<small>Standard: 440 Hz</small></span>
+      <span class="step"><button id="a4m" aria-label="Kammerton tiefer">−</button><button id="a4v">440 Hz</button><button id="a4p" aria-label="Kammerton höher">+</button></span>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="ov">
+  <h1>Stimmgerät</h1>
+  <p>Gitarre, Ukulele, Bass und mehr. Der Ton wird nur auf dem Gerät ausgewertet, nichts wird aufgenommen oder gesendet.</p>
+  <button class="go" id="goBtn">Mikrofon aktivieren</button>
+  <p class="err" id="err"></p>
+</div>
+
+<script>
+{
+/* ---------- Stimmungen ---------- */
+const TUNINGS = [
+  {g:'Gitarre', items:[
+    {id:'gt-std',   n:'Standard',        s:['E2','A2','D3','G3','B3','E4']},
+    {id:'gt-dropd', n:'Drop D',          s:['D2','A2','D3','G3','B3','E4']},
+    {id:'gt-half',  n:'Halbton tiefer',  s:['D#2','G#2','C#3','F#3','A#3','D#4']},
+    {id:'gt-dropc', n:'Drop C',          s:['C2','G2','C3','F3','A3','D4']},
+    {id:'gt-dadgad',n:'DADGAD',          s:['D2','A2','D3','G3','A3','D4']},
+    {id:'gt-openg', n:'Open G',          s:['D2','G2','D3','G3','B3','D4']},
+    {id:'gt-opend', n:'Open D',          s:['D2','A2','D3','F#3','A3','D4']},
+    {id:'gt-7',     n:'7-saitig',        s:['B1','E2','A2','D3','G3','B3','E4']}
+  ]},
+  {g:'Ukulele', items:[
+    {id:'uk-std',  n:'Sopran / Konzert / Tenor', d:'hohe G', s:['G4','C4','E4','A4']},
+    {id:'uk-lowg', n:'Tenor / Konzert', d:'tiefe G',         s:['G3','C4','E4','A4']},
+    {id:'uk-bari', n:'Bariton',                              s:['D3','G3','B3','E4']},
+    {id:'uk-d',    n:'Sopran', d:'D-Stimmung',               s:['A4','D4','F#4','B4']},
+    {id:'uk-bass', n:'Bass-Ukulele',                         s:['E1','A1','D2','G2']}
+  ]},
+  {g:'E-Bass', items:[
+    {id:'bs-4', n:'4-saitig', s:['E1','A1','D2','G2']},
+    {id:'bs-5', n:'5-saitig', s:['B0','E1','A1','D2','G2']}
+  ]},
+  {g:'Weitere', own:true, items:[
+    {id:'mando', n:'Mandoline / Violine',  s:['G3','D4','A4','E5']},
+    {id:'banjo', n:'Banjo 5-saitig', d:'Open G', s:['G4','D3','G3','B3','D4']}
+  ]},
+  {g:'Frei', own:true, items:[
+    {id:'chrom', n:'Chromatisch', d:'erkennt jeden Ton', s:[]}
+  ]}
+];
+const ALL = TUNINGS.flatMap(g => g.items.map(t => ({...t, group:g})));
+
+/* ---------- Notenrechnung (deutsche Namen: H statt B) ---------- */
+const PC = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','H'];
+const midiOf = s => { const m = /^([A-G])(#?)(\d)$/.exec(s); return 12*(+m[3]+1) + PC[m[1]] + (m[2] ? 1 : 0); };
+const nameOf = m => NAMES[((m % 12) + 12) % 12];
+const octOf = m => Math.floor(m / 12) - 1;
+const accHTML = n => n.replace('#', '<span class="acc">♯</span>');
+const plain = n => n.replace('#', '♯');
+let a4 = 440;
+const fOf = m => a4 * 2 ** ((m - 69) / 12);
+const cents = (f, ref) => 1200 * Math.log2(f / ref);
+
+/*DETECT*/
+/* Tonhöhenerkennung: McLeod Pitch Method, Autokorrelation per FFT */
+function makeFFT(n){
+  const lev = Math.round(Math.log2(n)), rev = new Uint32Array(n), co = new Float64Array(n/2), si = new Float64Array(n/2);
+  for (let i = 0; i < n; i++){ let r = 0, x = i; for (let j = 0; j < lev; j++){ r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+  for (let i = 0; i < n/2; i++){ co[i] = Math.cos(2*Math.PI*i/n); si[i] = Math.sin(2*Math.PI*i/n); }
+  return (re, im) => {
+    for (let i = 0; i < n; i++){ const j = rev[i]; if (j > i){ let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= n; size <<= 1){
+      const half = size >> 1, step = n / size;
+      for (let i = 0; i < n; i += size){
+        for (let j = i, k = 0; j < i + half; j++, k += step){
+          const l = j + half, tr = re[l]*co[k] + im[l]*si[k], ti = im[l]*co[k] - re[l]*si[k];
+          re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti;
+        }
+      }
+    }
+  };
+}
+function makeDetector(W){
+  const n = 2*W, fft = makeFFT(n), re = new Float64Array(n), im = new Float64Array(n), xs = new Float64Array(W), ns = new Float64Array(W);
+  return (x, sr, fmin, fmax, gate = 0.006, clarity = 0.8) => {
+    let mean = 0; for (let i = 0; i < W; i++) mean += x[i]; mean /= W;
+    let e = 0;
+    for (let i = 0; i < W; i++){ const v = x[i] - mean; xs[i] = v; re[i] = v; im[i] = 0; e += v*v; }
+    if (Math.sqrt(e / W) < gate) return null;
+    re.fill(0, W); im.fill(0, W);
+    fft(re, im);
+    for (let i = 0; i < n; i++){ re[i] = re[i]*re[i] + im[i]*im[i]; im[i] = 0; }
+    fft(re, im);
+    const tMin = Math.max(2, Math.floor(sr / fmax)), tMax = Math.min(W - 3, Math.ceil(sr / fmin));
+    let m = 2*e;
+    for (let t = 0; t <= tMax + 1; t++){ ns[t] = m > 1e-12 ? 2*re[t]/n/m : 0; m -= xs[t]*xs[t] + xs[W-1-t]*xs[W-1-t]; }
+    let t = 1; while (t < tMax && ns[t] > 0) t++;
+    const keys = [];
+    while (t < tMax){
+      while (t < tMax && ns[t] <= 0) t++;
+      let pk = -1, pv = -1;
+      while (t < tMax && ns[t] > 0){ if (ns[t] > pv){ pv = ns[t]; pk = t; } t++; }
+      if (pk >= tMin && pk < tMax) keys.push(pk);
+    }
+    if (!keys.length) return null;
+    let mx = 0; for (const k of keys) if (ns[k] > mx) mx = ns[k];
+    if (mx < clarity) return null;
+    const k = keys.find(k => ns[k] >= 0.9*mx);
+    const a = ns[k-1], b = ns[k], c = ns[k+1], d = a - 2*b + c;
+    const sh = d ? 0.5*(a - c)/d : 0;
+    return sr / (k + sh);
+  };
+}
+/*END*/
+
+/* ---------- Elemente ---------- */
+const $ = id => document.getElementById(id);
+const el = {instBtn:$('instBtn'), instName:$('instName'), instSub:$('instSub'), gauge:$('gauge'), note:$('note'), hint:$('hint'), meta:$('meta'),
+  strings:$('strings'), mode:$('mode'), sheet:$('sheet'), list:$('list'), a4v:$('a4v'), ov:$('ov'), err:$('err'), goBtn:$('goBtn')};
+const store = {
+  get(k){ try { return localStorage.getItem('tuner.' + k); } catch(e){ return null; } },
+  set(k, v){ try { localStorage.setItem('tuner.' + k, v); } catch(e){} }
+};
+
+/* ---------- Zeigerinstrument ---------- */
+const CX = 160, CY = 178, R = 150, SPAN = 60;
+const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [CX + r*Math.cos(a), CY + r*Math.sin(a)]; };
+{
+  let s = '';
+  const [zx1, zy1] = pt(-6, R + 14), [zx2, zy2] = pt(6, R + 14);
+  s += `<path class="zone" d="M${zx1.toFixed(1)} ${zy1.toFixed(1)}A${R+14} ${R+14} 0 0 1 ${zx2.toFixed(1)} ${zy2.toFixed(1)}"/>`;
+  for (let c = -50; c <= 50; c += 5){
+    const deg = c / 50 * SPAN, maj = c % 25 === 0, len = c === 0 ? 26 : maj ? 18 : 10;
+    const [x1, y1] = pt(deg, R - len), [x2, y2] = pt(deg, R);
+    s += `<line class="tick${maj ? ' maj' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  }
+  const [fx, fy] = pt(-SPAN - 4, R - 36), [sx, sy] = pt(SPAN + 4, R - 36);
+  s += `<text class="fl" x="${fx.toFixed(1)}" y="${fy.toFixed(1)}">♭</text><text class="fl" x="${sx.toFixed(1)}" y="${sy.toFixed(1)}">♯</text>`;
+  s += `<g class="needle" id="needle"><line x1="${CX}" y1="${CY}" x2="${CX}" y2="${CY - R + 30}"/></g>`;
+  s += `<circle class="pivot" cx="${CX}" cy="${CY}" r="10"/><circle class="pivot2" cx="${CX}" cy="${CY}" r="3.5"/>`;
+  el.gauge.innerHTML = s;
+}
+const needle = $('needle');
+
+/* ---------- Zustand ---------- */
+let tuning, midis = [], range = {min:27, max:1600}, detect, W = 0;
+let locked = -1, cur = -1, curMidi = -1, done = [];
+let hist = [], pend = [], lastHeard = -1e9, rawC = 0, shownC = 0, needleDeg = 0;
+let inSince = 0, outSince = 0, lastText = 0;
+
+const summary = t => t.s.length ? t.s.map(n => plain(nameOf(midiOf(n)))).join(' ') : t.d;
+
+function setTuning(id){
+  tuning = ALL.find(t => t.id === id) || ALL[0];
+  store.set('tuning', tuning.id);
+  midis = tuning.s.map(midiOf);
+  locked = -1; cur = -1; curMidi = -1; done = midis.map(() => false); hist = []; pend = [];
+  if (midis.length){
+    const lo = fOf(Math.min(...midis)), hi = fOf(Math.max(...midis));
+    range = {min: Math.max(25, lo * 0.6), max: Math.min(2000, hi * 1.7)};
+  } else range = {min: 27, max: 1600};
+  const w = range.min < 45 ? 8192 : 4096;
+  if (w !== W){ W = w; detect = makeDetector(W); }
+  renderHeader(); renderStrings(); renderList(); setIdleText();
+}
+function renderHeader(){
+  const g = tuning.group, sum = summary(tuning);
+  const name = tuning.n + (tuning.d && tuning.s.length ? ' – ' + tuning.d : '');
+  el.instName.textContent = g.own ? tuning.n : g.g;
+  let sub = g.own ? (tuning.d && tuning.s.length ? tuning.d + ' · ' + sum : sum) : name + ' · ' + sum;
+  if (a4 !== 440) sub += ` · A4 ${a4} Hz`;
+  el.instSub.textContent = sub;
+}
+function renderStrings(){
+  el.strings.style.setProperty('--n', midis.length || 1);
+  el.strings.hidden = !midis.length;
+  el.strings.innerHTML = midis.map((m, i) =>
+    `<button class="str" data-i="${i}" aria-label="Saite ${plain(nameOf(m))}${octOf(m)}">${accHTML(nameOf(m))}<span class="so">${octOf(m)}</span><span class="dot"></span></button>`).join('');
+  updateStrings();
+}
+function updateStrings(){
+  [...el.strings.children].forEach((b, i) => {
+    b.classList.toggle('on', i === cur && locked < 0);
+    b.classList.toggle('lock', i === locked);
+    b.classList.toggle('ok', !!done[i]);
+    b.setAttribute('aria-pressed', i === locked);
+  });
+  const all = midis.length && done.every(Boolean);
+  el.mode.classList.toggle('all', !!all);
+  el.mode.textContent = !midis.length ? 'Zeigt jeden gespielten Ton mit Abweichung in Cent.'
+    : all ? 'Alle Saiten gestimmt.'
+    : locked >= 0 ? `Saite ${plain(nameOf(midis[locked]))}${octOf(midis[locked])} festgelegt · erneut antippen für Automatik`
+    : 'Saite wird automatisch erkannt · antippen, um eine Saite festzulegen';
+}
+function renderList(){
+  el.list.innerHTML = TUNINGS.map(g => `<h3>${g.g}</h3>` + g.items.map(t =>
+    `<button class="opt${t.id === tuning.id ? ' sel' : ''}" data-id="${t.id}"><span><b>${t.n}${t.d && t.s.length ? ' – ' + t.d : ''}</b><small>${summary(t)}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`).join('')).join('');
+  el.a4v.textContent = a4 + ' Hz';
+}
+function setIdleText(){
+  document.body.className = 'idle';
+  el.note.innerHTML = cur >= 0 ? noteHTML(midis[cur]) : '–';
+  el.hint.textContent = 'Spiel eine Saite an';
+  el.meta.textContent = '';
+}
+const noteHTML = m => `${accHTML(nameOf(m))}<sub>${octOf(m)}</sub>`;
+
+/* ---------- Bedienung ---------- */
+el.strings.addEventListener('click', e => {
+  const b = e.target.closest('.str'); if (!b) return;
+  const i = +b.dataset.i;
+  locked = locked === i ? -1 : i;
+  if (locked >= 0){ cur = locked; curMidi = midis[locked]; el.note.innerHTML = noteHTML(curMidi); }
+  updateStrings();
+});
+const openSheet = () => { el.sheet.hidden = false; const s = el.list.querySelector('.sel'); if (s) s.scrollIntoView({block:'center'}); };
+const closeSheet = () => { el.sheet.hidden = true; el.instBtn.focus(); };
+el.instBtn.addEventListener('click', openSheet);
+$('doneBtn').addEventListener('click', closeSheet);
+$('backdrop').addEventListener('click', closeSheet);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.sheet.hidden) closeSheet(); });
+el.list.addEventListener('click', e => {
+  const b = e.target.closest('.opt'); if (!b) return;
+  setTuning(b.dataset.id); closeSheet();
+});
+const setA4 = v => { a4 = Math.max(415, Math.min(466, v)); store.set('a4', a4); el.a4v.textContent = a4 + ' Hz'; renderHeader(); hist = []; };
+$('a4m').addEventListener('click', () => setA4(a4 - 1));
+$('a4p').addEventListener('click', () => setA4(a4 + 1));
+el.a4v.addEventListener('click', () => setA4(440));
+
+/* ---------- Audio ---------- */
+let ctx, an, src, stream, full, raf = 0, wake = null;
+const keepAwake = async () => { try { if ('wakeLock' in navigator && !document.hidden) wake = await navigator.wakeLock.request('screen'); } catch(e){} };
+const live = () => stream && stream.getAudioTracks().some(t => t.readyState === 'live');
+
+async function start(){
+  el.err.textContent = '';
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    el.err.textContent = 'Das Mikrofon ist nur verfügbar, wenn die App über https:// geöffnet wird.'; return;
+  }
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume();
+    if (!live()){
+      stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+      if (src) src.disconnect();
+      src = ctx.createMediaStreamSource(stream);
+      an = ctx.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0;
+      src.connect(an);
+      full = new Float32Array(an.fftSize);
+    }
+    await ctx.resume();
+    el.ov.hidden = true;
+    keepAwake();
+    if (!raf) raf = requestAnimationFrame(loop);
+  } catch(e){
+    el.err.textContent = e && e.name === 'NotAllowedError'
+      ? 'Kein Mikrofonzugriff. Erlaube ihn unter Einstellungen › Apps › Safari › Mikrofon (bzw. über „aA“ in der Adressleiste) und tippe erneut.'
+      : 'Das Mikrofon konnte nicht gestartet werden. Bitte erneut versuchen.';
+  }
+}
+el.goBtn.addEventListener('click', start);
+
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden){ ctx.suspend(); return; }
+  if (!live()){ el.goBtn.textContent = 'Weiter stimmen'; el.ov.hidden = false; return; }
+  ctx.resume().then(() => { if (ctx.state !== 'running'){ el.goBtn.textContent = 'Weiter stimmen'; el.ov.hidden = false; } });
+  keepAwake();
+});
+
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+
+function loop(now){
+  raf = requestAnimationFrame(loop);
+  if (!an || ctx.state !== 'running') return;
+  an.getFloatTimeDomainData(full);
+  const x = W === full.length ? full : full.subarray(full.length - W);
+  const f = detect(x, ctx.sampleRate, range.min, range.max);
+  if (f){
+    if (hist.length && Math.abs(cents(f, median(hist))) > 70){
+      pend.push(f);
+      if (pend.length >= 3){ hist = pend; pend = []; }
+    } else { pend = []; hist.push(f); if (hist.length > 7) hist.shift(); }
+    lastHeard = now;
+  } else if (now - lastHeard > 300){ hist = []; pend = []; }
+  if (f && hist.length >= 3) measure(median(hist), now);
+  draw(now);
+}
+
+function measure(fm, now){
+  let idx = -1, m;
+  if (!midis.length){
+    m = Math.round(69 + 12*Math.log2(fm / a4));
+  } else if (locked >= 0){
+    idx = locked; m = midis[idx];
+  } else {
+    let best = 0;
+    midis.forEach((mm, i) => { if (Math.abs(cents(fm, fOf(mm))) < Math.abs(cents(fm, fOf(midis[best])))) best = i; });
+    idx = (cur >= 0 && Math.abs(cents(fm, fOf(midis[cur]))) < Math.abs(cents(fm, fOf(midis[best]))) + 40) ? cur : best;
+    m = midis[idx];
+  }
+  const c = cents(fm, fOf(m));
+  if (m !== curMidi){ shownC = c; inSince = outSince = 0; el.note.innerHTML = noteHTML(m); }
+  else shownC += (c - shownC) * 0.35;
+  const changedString = idx !== cur;
+  cur = idx; curMidi = m; rawC = c;
+  if (idx >= 0){
+    if (Math.abs(shownC) <= 4){ outSince = 0; inSince = inSince || now; if (now - inSince > 500 && !done[idx]){ done[idx] = true; updateStrings(); } }
+    else if (Math.abs(shownC) > 8){ inSince = 0; outSince = outSince || now; if (now - outSince > 500 && done[idx]){ done[idx] = false; updateStrings(); } }
+  }
+  if (changedString) updateStrings();
+  el.meta.dataset.hz = fm;
+}
+
+function draw(now){
+  const active = now - lastHeard < 1200 && curMidi >= 0;
+  const target = active ? Math.max(-50, Math.min(50, shownC)) / 50 * SPAN : 0;
+  needleDeg += (target - needleDeg) * 0.22;
+  needle.setAttribute('transform', `rotate(${needleDeg.toFixed(2)} ${CX} ${CY})`);
+  if (now - lastText < 90) return;
+  lastText = now;
+  if (!active){ if (!document.body.classList.contains('idle')) setIdleText(); return; }
+  const r = Math.round(shownC), ok = Math.abs(shownC) <= 4;
+  document.body.className = ok ? 'intune' : 'out';
+  el.hint.textContent = ok ? 'Gestimmt' : shownC < 0 ? 'Zu tief · Saite spannen' : 'Zu hoch · Saite lockern';
+  const hz = (+el.meta.dataset.hz).toFixed(1).replace('.', ',');
+  el.meta.textContent = `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)} Cent · ${hz} Hz`;
+}
+
+/* ---------- Start ---------- */
+{ const v = +store.get('a4'); if (v >= 415 && v <= 466) a4 = v; }
+setTuning(store.get('tuning') || 'gt-std');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
