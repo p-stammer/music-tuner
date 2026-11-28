@@ -1,5 +1,5 @@
-// Offline-Cache: liefert die App aus dem Cache und aktualisiert sie im Hintergrund.
-const CACHE = 'stimmgeraet-v1';
+// Offline cache: serves the app from cache and refreshes it in the background.
+const CACHE = 'tuner-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

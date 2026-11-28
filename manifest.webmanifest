@@ -1,8 +1,8 @@
 {
-  "name": "Stimmgerät",
-  "short_name": "Stimmgerät",
-  "description": "Stimmgerät für Gitarre, Ukulele, Bass und mehr",
-  "lang": "de",
+  "name": "Tuner",
+  "short_name": "Tuner",
+  "description": "Tuner for guitar, ukulele, bass, piano and more",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,26 +1,26 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Stimmgerät">
+<meta name="apple-mobile-web-app-title" content="Tuner">
 <meta name="theme-color" content="#0e1210">
-<meta name="description" content="Stimmgerät für Gitarre, Ukulele, Bass und mehr">
+<meta name="description" content="Tuner for guitar, ukulele, bass, piano and more">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>Stimmgerät</title>
+<title>Tuner</title>
 <style>
 /*
-VOICE   ruhig, sachlich, wie ein gutes Clip-Stimmgerät auf der Bühne
-IDEA    das analoge Zeigerinstrument eines Stimmgeräts
-PICTURE großer Zeiger mit grüner Mitte, darunter der Ton
-COLOUR  Bühnen-Dunkel, Signalgrün = gestimmt, Koralle = daneben
-TYPE    SF Pro Rounded (System), große Ziffern, tabellarisch
-LAYOUT  oben Instrument, Mitte Anzeige, unten Saiten in Daumenreichweite
+VOICE   calm and factual, like a good clip-on stage tuner
+IDEA    the analogue needle meter of a tuner
+PICTURE large needle with a green centre, the note below
+COLOUR  stage dark, signal green = in tune, coral = off
+TYPE    SF Pro Rounded (system), large tabular figures
+LAYOUT  instrument on top, meter in the middle, strings within thumb reach
 */
 :root{color-scheme:dark;--bg:#0e1210;--panel:#171d1a;--sel:#222a26;--ink:#eef2ee;--mute:#8b958f;--line:#2c3530;--ok:#36d47d;--off:#ff7b5a}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -112,7 +112,7 @@ body.idle .hint{color:var(--ink)}
   <div class="gauge"><svg id="gauge" viewBox="0 0 320 196" aria-hidden="true"></svg></div>
   <div class="readout">
     <div class="note" id="note">–</div>
-    <div class="hint" id="hint">Spiel eine Saite an</div>
+    <div class="hint" id="hint">Play a string</div>
     <div class="meta" id="meta"></div>
   </div>
 </main>
@@ -125,60 +125,61 @@ body.idle .hint{color:var(--ink)}
 <div class="sheet" id="sheet" hidden>
   <div class="backdrop" id="backdrop"></div>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <div class="sheetHead"><h2 id="sheetTitle">Instrument &amp; Stimmung</h2><button class="doneBtn" id="doneBtn">Fertig</button></div>
+    <div class="sheetHead"><h2 id="sheetTitle">Instrument &amp; tuning</h2><button class="doneBtn" id="doneBtn">Done</button></div>
     <div class="list" id="list"></div>
     <div class="a4">
-      <span>Kammerton A4<small>Standard: 440 Hz</small></span>
-      <span class="step"><button id="a4m" aria-label="Kammerton tiefer">−</button><button id="a4v">440 Hz</button><button id="a4p" aria-label="Kammerton höher">+</button></span>
+      <span>Reference pitch A4<small>Default: 440 Hz</small></span>
+      <span class="step"><button id="a4m" aria-label="Lower reference pitch">−</button><button id="a4v">440 Hz</button><button id="a4p" aria-label="Raise reference pitch">+</button></span>
     </div>
   </div>
 </div>
 
 <div class="ov" id="ov">
-  <h1>Stimmgerät</h1>
-  <p>Gitarre, Ukulele, Bass und mehr. Der Ton wird nur auf dem Gerät ausgewertet, nichts wird aufgenommen oder gesendet.</p>
-  <button class="go" id="goBtn">Mikrofon aktivieren</button>
+  <h1>Tuner</h1>
+  <p>Guitar, ukulele, bass, piano and more. Sound is analysed on this device only; nothing is recorded or sent.</p>
+  <button class="go" id="goBtn">Enable microphone</button>
   <p class="err" id="err"></p>
 </div>
 
 <script>
 {
-/* ---------- Stimmungen ---------- */
+/* ---------- Tunings ---------- */
 const TUNINGS = [
-  {g:'Gitarre', items:[
+  {g:'Guitar', items:[
     {id:'gt-std',   n:'Standard',        s:['E2','A2','D3','G3','B3','E4']},
     {id:'gt-dropd', n:'Drop D',          s:['D2','A2','D3','G3','B3','E4']},
-    {id:'gt-half',  n:'Halbton tiefer',  s:['D#2','G#2','C#3','F#3','A#3','D#4']},
+    {id:'gt-half',  n:'Half step down',  s:['D#2','G#2','C#3','F#3','A#3','D#4']},
     {id:'gt-dropc', n:'Drop C',          s:['C2','G2','C3','F3','A3','D4']},
     {id:'gt-dadgad',n:'DADGAD',          s:['D2','A2','D3','G3','A3','D4']},
     {id:'gt-openg', n:'Open G',          s:['D2','G2','D3','G3','B3','D4']},
     {id:'gt-opend', n:'Open D',          s:['D2','A2','D3','F#3','A3','D4']},
-    {id:'gt-7',     n:'7-saitig',        s:['B1','E2','A2','D3','G3','B3','E4']}
+    {id:'gt-7',     n:'7-string',        s:['B1','E2','A2','D3','G3','B3','E4']}
   ]},
   {g:'Ukulele', items:[
-    {id:'uk-std',  n:'Sopran / Konzert / Tenor', d:'hohe G', s:['G4','C4','E4','A4']},
-    {id:'uk-lowg', n:'Tenor / Konzert', d:'tiefe G',         s:['G3','C4','E4','A4']},
-    {id:'uk-bari', n:'Bariton',                              s:['D3','G3','B3','E4']},
-    {id:'uk-d',    n:'Sopran', d:'D-Stimmung',               s:['A4','D4','F#4','B4']},
-    {id:'uk-bass', n:'Bass-Ukulele',                         s:['E1','A1','D2','G2']}
+    {id:'uk-std',  n:'Soprano / Concert / Tenor', d:'high G', s:['G4','C4','E4','A4']},
+    {id:'uk-lowg', n:'Tenor / Concert', d:'low G',            s:['G3','C4','E4','A4']},
+    {id:'uk-bari', n:'Baritone',                              s:['D3','G3','B3','E4']},
+    {id:'uk-d',    n:'Soprano', d:'D tuning',                 s:['A4','D4','F#4','B4']},
+    {id:'uk-bass', n:'Bass ukulele',                          s:['E1','A1','D2','G2']}
   ]},
-  {g:'E-Bass', items:[
-    {id:'bs-4', n:'4-saitig', s:['E1','A1','D2','G2']},
-    {id:'bs-5', n:'5-saitig', s:['B0','E1','A1','D2','G2']}
+  {g:'Bass', items:[
+    {id:'bs-4', n:'4-string', s:['E1','A1','D2','G2']},
+    {id:'bs-5', n:'5-string', s:['B0','E1','A1','D2','G2']}
   ]},
-  {g:'Weitere', own:true, items:[
-    {id:'mando', n:'Mandoline / Violine',  s:['G3','D4','A4','E5']},
-    {id:'banjo', n:'Banjo 5-saitig', d:'Open G', s:['G4','D3','G3','B3','D4']}
+  {g:'Other strings', own:true, items:[
+    {id:'mando', n:'Mandolin / Violin',  s:['G3','D4','A4','E5']},
+    {id:'banjo', n:'Banjo 5-string', d:'open G', s:['G4','D3','G3','B3','D4']}
   ]},
-  {g:'Frei', own:true, items:[
-    {id:'chrom', n:'Chromatisch', d:'erkennt jeden Ton', s:[]}
+  {g:'Piano & chromatic', own:true, items:[
+    {id:'piano', n:'Piano', d:'all 88 keys · A0 to C8', s:[], range:[25, 4400]},
+    {id:'chrom', n:'Chromatic', d:'any note', s:[], range:[27, 1600]}
   ]}
 ];
 const ALL = TUNINGS.flatMap(g => g.items.map(t => ({...t, group:g})));
 
-/* ---------- Notenrechnung (deutsche Namen: H statt B) ---------- */
+/* ---------- Note maths ---------- */
 const PC = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
-const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','H'];
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const midiOf = s => { const m = /^([A-G])(#?)(\d)$/.exec(s); return 12*(+m[3]+1) + PC[m[1]] + (m[2] ? 1 : 0); };
 const nameOf = m => NAMES[((m % 12) + 12) % 12];
 const octOf = m => Math.floor(m / 12) - 1;
@@ -189,7 +190,7 @@ const fOf = m => a4 * 2 ** ((m - 69) / 12);
 const cents = (f, ref) => 1200 * Math.log2(f / ref);
 
 /*DETECT*/
-/* Tonhöhenerkennung: McLeod Pitch Method, Autokorrelation per FFT */
+/* Pitch detection: McLeod Pitch Method, autocorrelation via FFT */
 function makeFFT(n){
   const lev = Math.round(Math.log2(n)), rev = new Uint32Array(n), co = new Float64Array(n/2), si = new Float64Array(n/2);
   for (let i = 0; i < n; i++){ let r = 0, x = i; for (let j = 0; j < lev; j++){ r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
@@ -240,7 +241,7 @@ function makeDetector(W){
 }
 /*END*/
 
-/* ---------- Elemente ---------- */
+/* ---------- Elements ---------- */
 const $ = id => document.getElementById(id);
 const el = {instBtn:$('instBtn'), instName:$('instName'), instSub:$('instSub'), gauge:$('gauge'), note:$('note'), hint:$('hint'), meta:$('meta'),
   strings:$('strings'), mode:$('mode'), sheet:$('sheet'), list:$('list'), a4v:$('a4v'), ov:$('ov'), err:$('err'), goBtn:$('goBtn')};
@@ -249,7 +250,7 @@ const store = {
   set(k, v){ try { localStorage.setItem('tuner.' + k, v); } catch(e){} }
 };
 
-/* ---------- Zeigerinstrument ---------- */
+/* ---------- Needle meter ---------- */
 const CX = 160, CY = 178, R = 150, SPAN = 60;
 const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [CX + r*Math.cos(a), CY + r*Math.sin(a)]; };
 {
@@ -269,7 +270,7 @@ const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [CX + r*Ma
 }
 const needle = $('needle');
 
-/* ---------- Zustand ---------- */
+/* ---------- State ---------- */
 let tuning, midis = [], range = {min:27, max:1600}, detect, W = 0;
 let locked = -1, cur = -1, curMidi = -1, done = [];
 let hist = [], pend = [], lastHeard = -1e9, rawC = 0, shownC = 0, needleDeg = 0;
@@ -285,7 +286,7 @@ function setTuning(id){
   if (midis.length){
     const lo = fOf(Math.min(...midis)), hi = fOf(Math.max(...midis));
     range = {min: Math.max(25, lo * 0.6), max: Math.min(2000, hi * 1.7)};
-  } else range = {min: 27, max: 1600};
+  } else range = {min: tuning.range[0], max: tuning.range[1]};
   const w = range.min < 45 ? 8192 : 4096;
   if (w !== W){ W = w; detect = makeDetector(W); }
   renderHeader(); renderStrings(); renderList(); setIdleText();
@@ -295,6 +296,7 @@ function renderHeader(){
   const name = tuning.n + (tuning.d && tuning.s.length ? ' – ' + tuning.d : '');
   el.instName.textContent = g.own ? tuning.n : g.g;
   let sub = g.own ? (tuning.d && tuning.s.length ? tuning.d + ' · ' + sum : sum) : name + ' · ' + sum;
+  sub = sub.replace(/ +· +$/, '');
   if (a4 !== 440) sub += ` · A4 ${a4} Hz`;
   el.instSub.textContent = sub;
 }
@@ -302,7 +304,7 @@ function renderStrings(){
   el.strings.style.setProperty('--n', midis.length || 1);
   el.strings.hidden = !midis.length;
   el.strings.innerHTML = midis.map((m, i) =>
-    `<button class="str" data-i="${i}" aria-label="Saite ${plain(nameOf(m))}${octOf(m)}">${accHTML(nameOf(m))}<span class="so">${octOf(m)}</span><span class="dot"></span></button>`).join('');
+    `<button class="str" data-i="${i}" aria-label="String ${plain(nameOf(m))}${octOf(m)}">${accHTML(nameOf(m))}<span class="so">${octOf(m)}</span><span class="dot"></span></button>`).join('');
   updateStrings();
 }
 function updateStrings(){
@@ -314,10 +316,11 @@ function updateStrings(){
   });
   const all = midis.length && done.every(Boolean);
   el.mode.classList.toggle('all', !!all);
-  el.mode.textContent = !midis.length ? 'Zeigt jeden gespielten Ton mit Abweichung in Cent.'
-    : all ? 'Alle Saiten gestimmt.'
-    : locked >= 0 ? `Saite ${plain(nameOf(midis[locked]))}${octOf(midis[locked])} festgelegt · erneut antippen für Automatik`
-    : 'Saite wird automatisch erkannt · antippen, um eine Saite festzulegen';
+  el.mode.textContent = tuning.id === 'piano' ? 'Equal temperament. Pianos are stretch-tuned, so the lowest and highest octaves may read a few cents off on purpose.'
+    : !midis.length ? 'Shows any note with its deviation in cents.'
+    : all ? 'All strings in tune.'
+    : locked >= 0 ? `String ${plain(nameOf(midis[locked]))}${octOf(midis[locked])} locked · tap again for auto-detect`
+    : 'Strings are detected automatically · tap one to lock it';
 }
 function renderList(){
   el.list.innerHTML = TUNINGS.map(g => `<h3>${g.g}</h3>` + g.items.map(t =>
@@ -327,12 +330,12 @@ function renderList(){
 function setIdleText(){
   document.body.className = 'idle';
   el.note.innerHTML = cur >= 0 ? noteHTML(midis[cur]) : '–';
-  el.hint.textContent = 'Spiel eine Saite an';
+  el.hint.textContent = midis.length ? 'Play a string' : 'Play a note';
   el.meta.textContent = '';
 }
 const noteHTML = m => `${accHTML(nameOf(m))}<sub>${octOf(m)}</sub>`;
 
-/* ---------- Bedienung ---------- */
+/* ---------- Controls ---------- */
 el.strings.addEventListener('click', e => {
   const b = e.target.closest('.str'); if (!b) return;
   const i = +b.dataset.i;
@@ -363,7 +366,7 @@ const live = () => stream && stream.getAudioTracks().some(t => t.readyState === 
 async function start(){
   el.err.textContent = '';
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    el.err.textContent = 'Das Mikrofon ist nur verfügbar, wenn die App über https:// geöffnet wird.'; return;
+    el.err.textContent = 'The microphone is only available when the app is opened via https://.'; return;
   }
   try {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -382,8 +385,8 @@ async function start(){
     if (!raf) raf = requestAnimationFrame(loop);
   } catch(e){
     el.err.textContent = e && e.name === 'NotAllowedError'
-      ? 'Kein Mikrofonzugriff. Erlaube ihn unter Einstellungen › Apps › Safari › Mikrofon (bzw. über „aA“ in der Adressleiste) und tippe erneut.'
-      : 'Das Mikrofon konnte nicht gestartet werden. Bitte erneut versuchen.';
+      ? 'No microphone access. Allow it under Settings › Apps › Safari › Microphone (or via “aA” in the address bar), then tap again.'
+      : 'The microphone could not be started. Please try again.';
   }
 }
 el.goBtn.addEventListener('click', start);
@@ -391,8 +394,8 @@ el.goBtn.addEventListener('click', start);
 document.addEventListener('visibilitychange', () => {
   if (!ctx) return;
   if (document.hidden){ ctx.suspend(); return; }
-  if (!live()){ el.goBtn.textContent = 'Weiter stimmen'; el.ov.hidden = false; return; }
-  ctx.resume().then(() => { if (ctx.state !== 'running'){ el.goBtn.textContent = 'Weiter stimmen'; el.ov.hidden = false; } });
+  if (!live()){ el.goBtn.textContent = 'Continue tuning'; el.ov.hidden = false; return; }
+  ctx.resume().then(() => { if (ctx.state !== 'running'){ el.goBtn.textContent = 'Continue tuning'; el.ov.hidden = false; } });
   keepAwake();
 });
 
@@ -450,9 +453,9 @@ function draw(now){
   if (!active){ if (!document.body.classList.contains('idle')) setIdleText(); return; }
   const r = Math.round(shownC), ok = Math.abs(shownC) <= 4;
   document.body.className = ok ? 'intune' : 'out';
-  el.hint.textContent = ok ? 'Gestimmt' : shownC < 0 ? 'Zu tief · Saite spannen' : 'Zu hoch · Saite lockern';
-  const hz = (+el.meta.dataset.hz).toFixed(1).replace('.', ',');
-  el.meta.textContent = `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)} Cent · ${hz} Hz`;
+  el.hint.textContent = ok ? 'In tune' : shownC < 0 ? 'Too low · tune up' : 'Too high · tune down';
+  const hz = (+el.meta.dataset.hz).toFixed(1);
+  el.meta.textContent = `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)} cents · ${hz} Hz`;
 }
 
 /* ---------- Start ---------- */
