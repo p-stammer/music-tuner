@@ -276,9 +276,13 @@ const needle = $('needle');
 let tuning, midis = [], range = {min:27, max:1600}, detect, W = 0;
 let locked = -1, cur = -1, curMidi = -1, done = [];
 let hist = [], pend = [], lastHeard = -1e9, rawC = 0, shownC = 0, needleDeg = 0, lastDraw = 0;
-const GATE = 0.0008;   // minimum level (RMS), about -62 dBFS
-const CLEAR = 0.8;     // clarity needed to start a new note
-const SUSTAIN = 0.5;   // lower clarity accepted while a ringing note fades
+const GATE = 0.001;    // absolute minimum level (RMS), about -60 dBFS
+const START_DB = 3.2;  // a new note must be ~10 dB above the room noise
+const SUSTAIN_DB = 1.8;// a ringing note is followed down to ~5 dB above it
+const CLEAR = 0.9;     // clarity needed to start a new note
+const SUSTAIN = 0.65;  // clarity accepted while a known note fades
+let floor = 0, cand = [], candT = 0, levels = [], lvT = 0;
+const ONSET = 6;       // clean, steady frames needed to accept a new note
 const HOLD = 4000;     // ms the last reading stays on screen after the sound stops
 let inSince = 0, outSince = 0, lastText = 0;
 
@@ -288,11 +292,12 @@ function setTuning(id){
   tuning = ALL.find(t => t.id === id) || ALL[0];
   store.set('tuning', tuning.id);
   midis = tuning.s.map(midiOf);
-  locked = -1; cur = -1; curMidi = -1; done = midis.map(() => false); hist = []; pend = [];
+  locked = -1; cur = -1; curMidi = -1; done = midis.map(() => false); pend = [];
   if (midis.length){
     const lo = fOf(Math.min(...midis)), hi = fOf(Math.max(...midis));
     range = {min: Math.max(25, lo * 0.6), max: Math.min(2000, hi * 1.7)};
   } else range = {min: tuning.range[0], max: tuning.range[1]};
+  if (typeof setFilters === 'function') setFilters();
   const w = range.min < 45 ? 8192 : 4096;
   if (w !== W){ W = w; detect = makeDetector(W); }
   renderHeader(); renderStrings(); renderList(); setIdleText();
@@ -365,7 +370,13 @@ $('a4p').addEventListener('click', () => setA4(a4 + 1));
 el.a4v.addEventListener('click', () => setA4(440));
 
 /* ---------- Audio ---------- */
-let ctx, an, src, stream, full, raf = 0, wake = null, starting = null;
+let ctx, an, src, stream, full, raf = 0, wake = null, starting = null, hp, lp;
+// Band filter around the instrument's range removes rumble and hiss before analysis.
+function setFilters(){
+  if (!hp) return;
+  hp.frequency.value = Math.max(20, range.min * 0.7);
+  lp.frequency.value = Math.min(8000, range.max * 2);
+}
 const keepAwake = async () => { try { if ('wakeLock' in navigator && !document.hidden) wake = await navigator.wakeLock.request('screen'); } catch(e){} };
 const live = () => stream && stream.getAudioTracks().some(t => t.readyState === 'live');
 
@@ -374,7 +385,7 @@ function stopMic(){
   if (src){ src.disconnect(); src = null; }
   if (ctx && ctx.state === 'running') ctx.suspend();
   if (wake){ wake.release().catch(() => {}); wake = null; }
-  hist = []; pend = []; lastHeard = -1e9;
+  hist = []; pend = []; cand = []; levels = []; floor = 0; lastHeard = -1e9;
 }
 function start(){ return starting || (starting = startMic().finally(() => { starting = null; })); }
 async function startMic(){
@@ -388,16 +399,19 @@ async function startMic(){
     if (!live()){
       const s = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
       if (document.hidden){ s.getTracks().forEach(t => t.stop()); return; }
-      stream = s;
+      stream = s; levels = []; floor = 0;
       if (!an){
         an = ctx.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0;
         const mute = ctx.createGain(); mute.gain.value = 0;
         an.connect(mute); mute.connect(ctx.destination);   // keeps Safari pulling audio through the analyser
+        hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.Q.value = 0.7;
+        lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7;
+        hp.connect(lp); lp.connect(an); setFilters();
         full = new Float32Array(an.fftSize);
       }
       if (src) src.disconnect();
       src = ctx.createMediaStreamSource(stream);
-      src.connect(an);
+      src.connect(hp);
     }
     await ctx.resume();
     if (ctx.state !== 'running'){ el.ov.hidden = false; return; }
@@ -429,22 +443,41 @@ function loop(now){
   if (!an || !stream || ctx.state !== 'running'){ lastDraw = 0; return; }
   an.getFloatTimeDomainData(full);
   const x = W === full.length ? full : full.subarray(full.length - W);
-  const r = detect(x, ctx.sampleRate, range.min, range.max, GATE, SUSTAIN);
-  let f = null;
-  if (r){
-    const tracking = hist.length && now - lastHeard < 400;
-    if (r.c >= CLEAR || (tracking && Math.abs(cents(r.f, median(hist))) < 50)) f = r.f;
+  let e = 0; for (let i = x.length - 2048; i < x.length; i++) e += x[i]*x[i];
+  const rms = Math.sqrt(e / 2048), tracking = hist.length > 0 && now - lastHeard < 400;
+  const gate = Math.max(GATE, floor * (tracking ? SUSTAIN_DB : START_DB));
+  const r = detect(x, ctx.sampleRate, range.min, range.max, gate, SUSTAIN);
+  // Room noise level: quietest fifth of the last 3 s, measured only on frames without a clear pitch.
+  if (!tracking && !(r && r.c >= CLEAR) && now - lvT > 50){
+    lvT = now; levels.push(rms); if (levels.length > 60) levels.shift();
+    floor = levels.length >= 5 ? [...levels].sort((a, b) => a - b)[Math.floor(levels.length / 5)] : 0;
   }
-  if (f){
-    if (hist.length && Math.abs(cents(f, median(hist))) > 70){
-      pend.push(f);
-      if (pend.length >= 3){ hist = pend; pend = []; }
-    } else { pend = []; hist.push(f); if (hist.length > 5) hist.shift(); }
-    lastHeard = now;
-  } else if (now - lastHeard > 600){ hist = []; pend = []; }
-  if (f && hist.length >= 3) measure(median(hist), now);
+  // Only clean frames (clarity >= CLEAR) may change the reading; weaker frames close to the
+  // ringing note just keep it alive, so the needle holds still instead of jumping.
+  const f = r && plausible(r.f) ? r.f : null, clean = !!f && r.c >= CLEAR;
+  let upd = false;
+  if (f && !hist.length){
+    if (clean){
+      candT = now; cand.push(f); if (cand.length > ONSET) cand.shift();
+      if (cand.length === ONSET && spread(cand) < 20){ hist = cand; cand = []; upd = true; }
+    }
+  } else if (f && Math.abs(cents(f, median(hist))) <= 20){
+    pend = [];
+    if (clean){ hist.push(f); if (hist.length > 15) hist.shift(); upd = true; }
+    else if (tracking) lastHeard = now;
+  } else if (clean){
+    // far from the current note: take over only if steady (new string or a quick peg turn)
+    pend.push(f); if (pend.length > ONSET) pend.shift();
+    if (pend.length === ONSET && spread(pend) < 20){ hist = pend; pend = []; upd = true; }
+  }
+  if (now - candT > 150) cand = [];
+  if (upd){ lastHeard = now; measure(median(hist), now); }
+  else if (now - lastHeard > 500){ hist = []; pend = []; }
   draw(now);
 }
+// In string mode ignore pitches that are far away from every string (voices, other sounds).
+const plausible = f => locked >= 0 || !midis.length || midis.some(m => Math.abs(cents(f, fOf(m))) < 350);
+const spread = a => cents(Math.max(...a), Math.min(...a));
 
 function measure(fm, now){
   let idx = -1, m;
@@ -460,7 +493,7 @@ function measure(fm, now){
   }
   const c = cents(fm, fOf(m));
   if (m !== curMidi){ shownC = c; inSince = outSince = 0; el.note.innerHTML = noteHTML(m); }
-  else shownC += (c - shownC) * 0.35;
+  else shownC += (c - shownC) * 0.1;
   const changedString = idx !== cur;
   cur = idx; curMidi = m; rawC = c;
   if (idx >= 0){
@@ -475,7 +508,7 @@ function draw(now){
   const dt = lastDraw ? Math.min(100, now - lastDraw) : 16; lastDraw = now;
   const since = now - lastHeard, heard = since < 250, active = since < HOLD && curMidi >= 0;
   const target = active ? Math.max(-50, Math.min(50, shownC)) / 50 * SPAN : 0;
-  needleDeg += (target - needleDeg) * (1 - Math.exp(-dt / 80));
+  needleDeg += (target - needleDeg) * (1 - Math.exp(-dt / 120));
   needle.setAttribute('transform', `rotate(${needleDeg.toFixed(2)} ${CX} ${CY})`);
   if (now - lastText < 90) return;
   lastText = now;

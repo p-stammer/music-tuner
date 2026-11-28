@@ -1,5 +1,5 @@
 // Offline cache: serves the app from cache and refreshes it in the background.
-const CACHE = 'tuner-v3';
+const CACHE = 'tuner-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
